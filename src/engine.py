@@ -15,14 +15,19 @@ class TriggerEngine:
         alerts: list[Alert],
         state: dict[str, Any],
         on_trigger: Callable[[Alert, float], Awaitable[None]] | None = None,
+        muted_types: set[str] | None = None,
     ):
         self.alerts = alerts
         self.state = state
         self.on_trigger = on_trigger
+        self.muted_types: set[str] = muted_types or set()
         self._prev_price: float | None = None
 
     def get_active_alerts(self) -> list[Alert]:
-        return [a for a in self.alerts if a.status == "active"]
+        return [
+            a for a in self.alerts
+            if a.status == "active" and a.alert_type not in self.muted_types
+        ]
 
     async def on_price(self, price: float) -> list[Alert]:
         triggered: list[Alert] = []

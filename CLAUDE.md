@@ -35,11 +35,15 @@ SMC Tracker — 基於 Smart Money Concepts (SMC) 的加密貨幣交易提醒追
 # Install dependencies
 uv sync
 
-# Run tracker
+# Run tracker (CLI)
 uv run python -m src.main --report sample/sample1.txt
 
 # Check status
 uv run python -m src.main --status
+
+# Run web interface
+uv run python -m src.main --web              # default port 8000
+uv run python -m src.main --web --port 3000  # custom port
 ```
 
 ## Architecture
@@ -51,4 +55,6 @@ uv run python -m src.main --status
 - `src/notifier.py` — Telegram Bot + Rich 終端通知
 - `src/state.py` — JSON 狀態持久化（data/state.json）
 - `src/config.py` — .env 設定載入
-- `src/main.py` — CLI 入口
+- `src/web.py` — FastAPI Web 介面（上傳報告、狀態查看、TP 篩選）
+- `src/templates/index.html` — Web UI 模板
+- `src/main.py` — CLI 入口（含 --web 模式）

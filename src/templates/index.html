@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SMC Tracker</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f1117;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 0;
+            border-bottom: 1px solid #2a2d35;
+            margin-bottom: 24px;
+        }
+        header h1 { font-size: 1.5rem; color: #00d4aa; }
+        .status-badge {
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        .badge-running { background: #0a3d2a; color: #00d4aa; border: 1px solid #00d4aa; }
+        .badge-stopped { background: #3d1a0a; color: #ff6b35; border: 1px solid #ff6b35; }
+
+        /* Upload section */
+        .card {
+            background: #1a1d27;
+            border: 1px solid #2a2d35;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .card h2 {
+            font-size: 1.1rem;
+            margin-bottom: 14px;
+            color: #a0a8c0;
+        }
+
+        .upload-form {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .upload-form input[type="file"] {
+            flex: 1;
+            min-width: 200px;
+            padding: 8px;
+            background: #0f1117;
+            border: 1px solid #3a3d45;
+            border-radius: 8px;
+            color: #e0e0e0;
+        }
+
+        /* Input tabs */
+        .input-tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 14px;
+        }
+        .tab-btn {
+            padding: 6px 16px;
+            border: 1px solid #3a3d45;
+            border-radius: 8px 8px 0 0;
+            background: #0f1117;
+            color: #5a5d65;
+            font-size: 0.88rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .tab-btn.active { background: #2a2d35; color: #e0e0e0; border-bottom-color: #2a2d35; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .paste-area {
+            width: 100%;
+            background: #0f1117;
+            border: 1px solid #3a3d45;
+            border-radius: 8px;
+            color: #e0e0e0;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            resize: vertical;
+        }
+        .paste-area:focus { outline: none; border-color: #00d4aa; }
+
+        .btn {
+            padding: 8px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .btn:hover { opacity: 0.85; }
+        .btn-primary { background: #00d4aa; color: #0f1117; }
+        .btn-danger { background: #ff4757; color: #fff; }
+        .btn-secondary { background: #3a3d45; color: #e0e0e0; }
+
+        /* Info bar */
+        .info-bar {
+            display: flex;
+            gap: 24px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+        }
+        .info-item { font-size: 0.9rem; }
+        .info-item span { color: #a0a8c0; }
+        .info-item strong { color: #e0e0e0; }
+
+        .counts {
+            display: flex;
+            gap: 16px;
+            margin-top: 12px;
+        }
+        .count-box {
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        .count-active { background: #0a3d2a; color: #00d4aa; }
+        .count-triggered { background: #3d3a0a; color: #ffd700; }
+        .count-invalidated { background: #3d1a1a; color: #ff4757; }
+
+        /* Controls row */
+        .controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        /* Filter toggle */
+        .filter-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: auto;
+        }
+        .toggle-switch {
+            position: relative;
+            width: 44px;
+            height: 24px;
+        }
+        .toggle-switch input { display: none; }
+        .toggle-slider {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #3a3d45;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .toggle-slider::before {
+            content: '';
+            position: absolute;
+            width: 18px; height: 18px;
+            left: 3px; bottom: 3px;
+            background: #e0e0e0;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+        .toggle-switch input:checked + .toggle-slider { background: #00d4aa; }
+        .toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); }
+        .filter-label { font-size: 0.85rem; color: #a0a8c0; }
+        .filter-hint { font-size: 0.78rem; color: #5a5d65; }
+
+        /* Alert table */
+        .alert-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+        .alert-table th {
+            text-align: left;
+            padding: 10px 12px;
+            border-bottom: 2px solid #2a2d35;
+            color: #a0a8c0;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .alert-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #1f222c;
+        }
+        .alert-table tr:hover { background: #1f222c; }
+
+        /* Status pills */
+        .pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 10px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .pill-active { background: #0a3d2a; color: #00d4aa; }
+        .pill-triggered { background: #3d3a0a; color: #ffd700; }
+        .pill-invalidated { background: #3d1a1a; color: #ff4757; }
+
+        /* Level badges */
+        .level-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .level-5M { background: #0a2d3d; color: #00bcd4; }
+        .level-15M { background: #3d3a0a; color: #ffc107; }
+        .level-1H { background: #3d1a1a; color: #ff5252; }
+        .level-Structure { background: #2d0a3d; color: #ce93d8; }
+
+        /* Direction */
+        .dir-short { color: #ff5252; }
+        .dir-long { color: #00d4aa; }
+        .dir-monitor { color: #a0a8c0; }
+
+        /* Type badges */
+        .type-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.78rem;
+        }
+        .type-poi { background: #1a2d3d; color: #64b5f6; }
+        .type-sweep_buffer { background: #3d2a0a; color: #ffb74d; }
+        .type-tp1 { background: #0a3d1a; color: #81c784; }
+        .type-tp2 { background: #0a3d2a; color: #4caf50; }
+        .type-structure { background: #2d0a3d; color: #ce93d8; }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #5a5d65;
+        }
+
+        /* Content tooltip */
+        .title-cell { position: relative; cursor: help; }
+        .title-cell .tooltip {
+            display: none;
+            position: absolute;
+            left: 0; top: 100%;
+            background: #2a2d35;
+            border: 1px solid #3a3d45;
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 0.82rem;
+            color: #c0c8d0;
+            min-width: 300px;
+            max-width: 450px;
+            z-index: 100;
+            white-space: pre-wrap;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+        .title-cell:hover .tooltip { display: block; }
+
+        /* Auto-refresh indicator */
+        .refresh-indicator {
+            font-size: 0.78rem;
+            color: #5a5d65;
+            margin-left: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>SMC Tracker</h1>
+            {% if is_running %}
+            <span class="status-badge badge-running">TRACKING</span>
+            {% else %}
+            <span class="status-badge badge-stopped">STOPPED</span>
+            {% endif %}
+        </header>
+
+        <!-- Upload / Paste -->
+        <div class="card">
+            <div class="input-tabs">
+                <button class="tab-btn active" data-tab="file-tab">Upload File</button>
+                <button class="tab-btn" data-tab="paste-tab">Paste Text</button>
+            </div>
+            <div id="file-tab" class="tab-content active">
+                <form class="upload-form" action="/upload" method="post" enctype="multipart/form-data">
+                    <input type="file" name="file" accept=".txt" required>
+                    <button type="submit" class="btn btn-primary">Upload & Parse</button>
+                </form>
+            </div>
+            <div id="paste-tab" class="tab-content">
+                <form action="/paste" method="post">
+                    <textarea name="content" class="paste-area" rows="8" placeholder="將 SMC 報告文字內容貼在這裡..."></textarea>
+                    <div style="margin-top: 10px;">
+                        <button type="submit" class="btn btn-primary">Parse & Load</button>
+                    </div>
+                </form>
+            </div>
+            {% if current_report %}
+            <p style="margin-top: 10px; font-size: 0.85rem; color: #5a5d65;">
+                Current: {{ current_report | basename }}
+            </p>
+            {% endif %}
+        </div>
+
+        {% if summary.loaded %}
+        <!-- Report Info -->
+        <div class="card">
+            <div class="info-bar">
+                <div class="info-item"><span>Symbol: </span><strong>{{ summary.symbol }}</strong></div>
+                <div class="info-item"><span>Report: </span><strong>{{ summary.report_file | basename if summary.report_file != 'N/A' else 'N/A' }}</strong></div>
+                <div class="info-item"><span>Loaded: </span><strong>{{ summary.loaded_at }}</strong></div>
+            </div>
+            <div class="counts">
+                <span class="count-box count-active">Active: {{ summary.counts.active }}</span>
+                <span class="count-box count-triggered">Triggered: {{ summary.counts.triggered }}</span>
+                <span class="count-box count-invalidated">Invalidated: {{ summary.counts.invalidated }}</span>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="card">
+            <div class="controls">
+                {% if not is_running %}
+                <form action="/start" method="post" style="display:inline;">
+                    <button type="submit" class="btn btn-primary">Start Tracking</button>
+                </form>
+                {% else %}
+                <form action="/stop" method="post" style="display:inline;">
+                    <button type="submit" class="btn btn-danger">Stop Tracking</button>
+                </form>
+                {% endif %}
+
+                <form action="/toggle-tp" method="post" class="filter-toggle" id="tpForm">
+                    <span class="filter-label">TP1/TP2 提醒</span>
+                    <input type="hidden" name="show_tp" id="showTpValue" value="{{ 'false' if show_tp else 'true' }}">
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showTpToggle" {% if show_tp %}checked{% endif %}>
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <span class="filter-hint">{{ "ON — 會觸發通知" if show_tp else "OFF — 不會觸發通知" }}</span>
+                </form>
+            </div>
+        </div>
+
+        <!-- Alerts Table -->
+        <div class="card" style="padding: 0; overflow-x: auto;">
+            <table class="alert-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Status</th>
+                        <th>Level</th>
+                        <th>Direction</th>
+                        <th>Type</th>
+                        <th>Price</th>
+                        <th>Condition</th>
+                        <th>Title</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in alerts %}
+                    <tr>
+                        <td>{{ a.id }}</td>
+                        <td><span class="pill pill-{{ a.status }}">{{ a.status }}</span></td>
+                        <td><span class="level-badge level-{{ a.level }}">{{ a.level }}</span></td>
+                        <td><span class="dir-{{ a.direction }}">{{ a.direction }}</span></td>
+                        <td><span class="type-badge type-{{ a.alert_type }}">{{ a.alert_type }}</span></td>
+                        <td style="text-align: right; font-family: monospace;">{{ a.price }}</td>
+                        <td>{{ a.condition }}</td>
+                        <td class="title-cell">
+                            {{ a.title }}
+                            {% if a.content %}
+                            <div class="tooltip">{{ a.content }}</div>
+                            {% endif %}
+                            {% if a.triggered_at %}
+                            <div style="font-size: 0.78rem; color: #5a5d65; margin-top: 2px;">
+                                Triggered: {{ a.triggered_at }}
+                            </div>
+                            {% endif %}
+                            {% if a.reason %}
+                            <div style="font-size: 0.78rem; color: #ff4757; margin-top: 2px;">
+                                {{ a.reason }}
+                            </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% if not alerts %}
+                    <tr>
+                        <td colspan="8" class="empty-state">No alerts loaded</td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        {% else %}
+        <div class="card">
+            <div class="empty-state">
+                <p>No report loaded. Upload a .txt report to get started.</p>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script>
+        // Tab switching
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById(btn.dataset.tab).classList.add('active');
+            });
+        });
+
+        // TP toggle — submits form to update engine muted_types
+        document.getElementById('showTpToggle')?.addEventListener('change', function() {
+            document.getElementById('showTpValue').value = this.checked ? 'true' : 'false';
+            document.getElementById('tpForm').submit();
+        });
+
+        // Auto-refresh every 5s when tracking
+        {% if is_running %}
+        setTimeout(() => window.location.reload(), 5000);
+        {% endif %}
+    </script>
+</body>
+</html>

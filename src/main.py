@@ -59,7 +59,7 @@ def show_status():
     console.print(table)
 
 
-async def run_tracker(report_path: str):
+async def run_tracker(report_path: str, show_tp: bool = False):
     meta, alerts = parse_report(report_path)
 
     console.print(f"[bold green]SMC Tracker[/bold green]")
@@ -95,8 +95,18 @@ async def run_tracker(report_path: str):
     console.print()
     console.print("[bold]Connecting to Binance WebSocket...[/bold]")
 
-    engine = TriggerEngine(alerts=alerts, state=state, on_trigger=notify)
+    muted = set() if show_tp else {"tp1", "tp2"}
+    engine = TriggerEngine(alerts=alerts, state=state, on_trigger=notify, muted_types=muted)
+    if muted:
+        console.print("[dim]TP1/TP2 alerts muted (use --show-tp to enable)[/dim]")
     await connect_and_stream(meta.symbol, engine.on_price)
+
+
+def run_web(host: str = "0.0.0.0", port: int = 8000):
+    import uvicorn
+    from src.web import app
+    console.print(f"[bold green]SMC Tracker Web[/bold green] — http://{host}:{port}")
+    uvicorn.run(app, host=host, port=port, log_level="info")
 
 
 def main():
@@ -105,10 +115,17 @@ def main():
     parser = argparse.ArgumentParser(description="SMC Tracker")
     parser.add_argument("--report", type=str, help="Path to SMC report .txt file")
     parser.add_argument("--status", action="store_true", help="Show current tracking status")
+    parser.add_argument("--web", action="store_true", help="Start web interface")
+    parser.add_argument("--port", type=int, default=8000, help="Web server port (default: 8000)")
+    parser.add_argument("--show-tp", action="store_true", help="Enable TP1/TP2 alert triggering (default: muted)")
     args = parser.parse_args()
 
     if args.status:
         show_status()
+        return
+
+    if args.web:
+        run_web(port=args.port)
         return
 
     if not args.report:
@@ -116,7 +133,7 @@ def main():
         sys.exit(1)
 
     try:
-        asyncio.run(run_tracker(args.report))
+        asyncio.run(run_tracker(args.report, show_tp=args.show_tp))
     except KeyboardInterrupt:
         console.print("\n[yellow]Tracker stopped.[/yellow]")
 
