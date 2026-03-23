@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, UploadFile, File, Request, Form
+from fastapi import FastAPI, APIRouter, UploadFile, File, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
@@ -26,6 +26,9 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["basename"] = lambda p: Path(p).name if p else ""
 
 app = FastAPI(title="SMC Tracker")
+router = APIRouter()
+
+PREFIX = "/smc-tracker"
 
 # Global tracker state
 _tracker_task: asyncio.Task | None = None
@@ -108,7 +111,7 @@ def _build_alert_list(show_tp: bool = False) -> list[dict[str, Any]]:
     return result
 
 
-@app.get("/", response_class=HTMLResponse)
+@router.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     summary = _get_status_summary()
     alerts = _build_alert_list(show_tp=_show_tp)
@@ -127,7 +130,7 @@ async def index(request: Request):
     )
 
 
-@app.post("/upload")
+@router.post("/upload")
 async def upload_report(file: UploadFile = File(...)):
     global _current_meta, _current_alerts, _current_report_path
 
@@ -150,19 +153,19 @@ async def upload_report(file: UploadFile = File(...)):
         apply_state_to_alerts(state, alerts)
     except Exception as e:
         logger.error(f"Failed to parse report: {e}")
-        return RedirectResponse(url="/?error=parse_failed", status_code=303)
+        return RedirectResponse(url=f"{PREFIX}/?error=parse_failed", status_code=303)
 
-    return RedirectResponse(url="/", status_code=303)
+    return RedirectResponse(url=f"{PREFIX}/", status_code=303)
 
 
-@app.post("/paste")
+@router.post("/paste")
 async def paste_report(request: Request):
     global _current_meta, _current_alerts, _current_report_path
 
     form = await request.form()
     text = form.get("content", "").strip()
     if not text:
-        return RedirectResponse(url="/?error=empty_paste", status_code=303)
+        return RedirectResponse(url=f"{PREFIX}/?error=empty_paste", status_code=303)
 
     await _stop_tracker()
 
@@ -179,26 +182,26 @@ async def paste_report(request: Request):
         apply_state_to_alerts(state, alerts)
     except Exception as e:
         logger.error(f"Failed to parse pasted report: {e}")
-        return RedirectResponse(url="/?error=parse_failed", status_code=303)
+        return RedirectResponse(url=f"{PREFIX}/?error=parse_failed", status_code=303)
 
-    return RedirectResponse(url="/", status_code=303)
+    return RedirectResponse(url=f"{PREFIX}/", status_code=303)
 
 
-@app.post("/start")
+@router.post("/start")
 async def start_tracker():
     global _tracker_task, _current_engine
 
     if _tracker_task and not _tracker_task.done():
-        return RedirectResponse(url="/", status_code=303)
+        return RedirectResponse(url=f"{PREFIX}/", status_code=303)
 
     if not _current_meta or not _current_alerts:
-        return RedirectResponse(url="/?error=no_report", status_code=303)
+        return RedirectResponse(url=f"{PREFIX}/?error=no_report", status_code=303)
 
     state = load_state()
     active = get_active_alerts(_current_alerts)
 
     if not active:
-        return RedirectResponse(url="/?error=no_active", status_code=303)
+        return RedirectResponse(url=f"{PREFIX}/?error=no_active", status_code=303)
 
     muted = set() if _show_tp else TP_TYPES
     _current_engine = TriggerEngine(alerts=_current_alerts, state=state, on_trigger=notify, muted_types=muted)
@@ -207,13 +210,13 @@ async def start_tracker():
     )
     logger.info(f"Tracker started for {_current_meta.symbol}")
 
-    return RedirectResponse(url="/", status_code=303)
+    return RedirectResponse(url=f"{PREFIX}/", status_code=303)
 
 
-@app.post("/stop")
+@router.post("/stop")
 async def stop_tracker():
     await _stop_tracker()
-    return RedirectResponse(url="/", status_code=303)
+    return RedirectResponse(url=f"{PREFIX}/", status_code=303)
 
 
 async def _stop_tracker():
@@ -229,7 +232,7 @@ async def _stop_tracker():
     logger.info("Tracker stopped")
 
 
-@app.post("/toggle-tp")
+@router.post("/toggle-tp")
 async def toggle_tp(request: Request):
     global _show_tp
     form = await request.form()
@@ -239,11 +242,11 @@ async def toggle_tp(request: Request):
     if _current_engine is not None:
         _current_engine.muted_types = set() if _show_tp else TP_TYPES
 
-    redirect_url = f"/?show_tp=true" if _show_tp else "/"
+    redirect_url = f"{PREFIX}/?show_tp=true" if _show_tp else f"{PREFIX}/"
     return RedirectResponse(url=redirect_url, status_code=303)
 
 
-@app.get("/api/status")
+@router.get("/api/status")
 async def api_status():
     summary = _get_status_summary()
     alerts = _build_alert_list(show_tp=_show_tp)
@@ -254,3 +257,6 @@ async def api_status():
         "is_running": is_running,
         "show_tp": _show_tp,
     }
+
+
+app.include_router(router, prefix=PREFIX)
